@@ -24,6 +24,14 @@ if _shared_tmpdir:
     _os.environ["TMPDIR"] = _shared_tmpdir
     _tempfile.tempdir = _shared_tmpdir
 
+import sys as _sys
+# --inputs v1|v2 must be known before unalakleet_config is imported
+for _i, _arg in enumerate(_sys.argv):
+    if _arg == "--inputs" and _i + 1 < len(_sys.argv):
+        _os.environ["UNALAKLEET_INPUTS"] = _sys.argv[_i + 1]
+    elif _arg.startswith("--inputs="):
+        _os.environ["UNALAKLEET_INPUTS"] = _arg.split("=", 1)[1]
+
 import argparse
 import json
 import logging
@@ -42,7 +50,7 @@ from ocsmesh.mpi import _is_mpi_env_detected, _is_mpi_active
 
 from unalakleet_config import (
     DOMAIN_SHP, HIGHRES_SHP, CHANNEL_MASK_SHP,
-    DEM_PATHS, RESULTS_ROOT,
+    DEM_PATHS, RESULTS_ROOT, INPUTS, INPUT_SETS,
     HMIN, HMAX,
     GEOM_ZMIN, GEOM_ZMAX,
     TESTS, METHODS,
@@ -314,6 +322,11 @@ def run_test(
         "hmin":         HMIN,
         "hmax":         HMAX,
         "out_dir":      str(out_dir),
+        "inputs":       INPUTS,
+        "dem_paths":    DEM_PATHS,
+        "channel_mask": str(CHANNEL_MASK_SHP),
+        "ocsmesh":      getattr(ocsmesh, "__version__", "unknown"),
+        "ocsmesh_path": str(Path(ocsmesh.__file__).parent),
     }
 
     t_total = time.perf_counter()
@@ -444,6 +457,10 @@ def main() -> None:
     )
     parser.add_argument(
         "--results-root", type=Path, default=RESULTS_ROOT,
+    )
+    parser.add_argument(
+        "--inputs", choices=sorted(INPUT_SETS), default=INPUTS,
+        help="USGS input set: v1 (October mesh) or v2 (November update)",
     )
     parser.add_argument("--list-tests", action="store_true")
     args = parser.parse_args()

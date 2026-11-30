@@ -6,6 +6,7 @@ __pycache__/*
 *.2dm
 NJ_test/results_gaea/
 Unalakleet_test/results/
+Unalakleet_test/results_v2/
 Unalakleet_test/logs/
 Unalakleet_test/__pycache__/
 Unalakleet_test/shapes/

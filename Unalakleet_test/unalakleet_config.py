@@ -32,6 +32,7 @@ Key design decisions:
 """
 
 from __future__ import annotations
+import os
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -39,22 +40,45 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 _THIS_DIR    = Path(__file__).resolve().parent
 
+# Input sets: the same recipe on different USGS inputs.
+#   v1 — October 2026 mesh (USGS_AK5M_reprojected.tif + mask)
+#   v2 — November 2026 update (USGS_AK5M_reprojected_2.tif + mask_2)
+# Pick with build_unalakleet_mesh.py --inputs, or the env var
+# UNALAKLEET_INPUTS (default v1, so old commands give the old mesh).
+INPUT_SETS = {
+    "v1": {
+        "usgs_dem":     "USGS_AK5M_reprojected.tif",
+        "channel_mask": "USGS_AK5M_Alaska_Mid_Ac_Clip_mask.shp",
+        "results":      "results",
+    },
+    "v2": {
+        "usgs_dem":     "USGS_AK5M_reprojected_2.tif",
+        "channel_mask": "USGS_AK5M_Alaska_Mid_Ac_Clip_mask_2.shp",
+        "results":      "results_v2",
+    },
+}
+INPUTS = os.environ.get("UNALAKLEET_INPUTS", "v1")
+if INPUTS not in INPUT_SETS:
+    raise ValueError(
+        f"UNALAKLEET_INPUTS={INPUTS!r}; use one of {sorted(INPUT_SETS)}")
+_INPUT_SET = INPUT_SETS[INPUTS]
+
 # Shapefiles
 DOMAIN_SHP       = _THIS_DIR / "shapes" / "domain.shp"
 HIGHRES_SHP      = _THIS_DIR / "shapes" / "highres_domain.shp"
-CHANNEL_MASK_SHP = _THIS_DIR / "shapes" / "USGS_AK5M_Alaska_Mid_Ac_Clip_mask.shp"
+CHANNEL_MASK_SHP = _THIS_DIR / "shapes" / _INPUT_SET["channel_mask"]
 
 # DEMs — order matters: GEBCO first (lowest priority), USGS last (highest)
 DEM_GEBCO = _THIS_DIR / "dems" / "gebco_2026_n65.5_s63.0_w-163.0_e-160.0_geotiff.tif"
-DEM_USGS  = _THIS_DIR / "dems" / "USGS_AK5M_reprojected.tif"
+DEM_USGS  = _THIS_DIR / "dems" / _INPUT_SET["usgs_dem"]
 
 DEM_PATHS = [
     str(DEM_GEBCO),   # index 0 — lowest priority
     str(DEM_USGS),    # index 1 — highest priority
 ]
 
-# Results
-RESULTS_ROOT = _THIS_DIR / "results"
+# Results (one folder per input set)
+RESULTS_ROOT = _THIS_DIR / _INPUT_SET["results"]
 
 # ---------------------------------------------------------------------------
 # Global mesh size bounds

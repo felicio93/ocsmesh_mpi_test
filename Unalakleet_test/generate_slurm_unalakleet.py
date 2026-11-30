@@ -5,6 +5,7 @@ Generate SLURM scripts for Unalakleet benchmark.
 
 Usage
 -----
+    UNALAKLEET_INPUTS=v2 python generate_slurm_unalakleet.py --test 7   # new USGS inputs
     python generate_slurm_unalakleet.py           # generate only
     python generate_slurm_unalakleet.py --submit  # generate + submit
     python generate_slurm_unalakleet.py --test 0 --submit
@@ -21,7 +22,7 @@ from unalakleet_config import (
     TESTS, METHODS,
     SLURM_ACCOUNT, SLURM_PARTITION, SLURM_EMAIL, SLURM_WALLTIME,
     MPI_NOPOOL_NTASKS, MPI_NOPOOL_CPUS,
-    RESULTS_ROOT,
+    RESULTS_ROOT, INPUTS,
 )
 
 _THIS_DIR  = Path(__file__).resolve().parent
@@ -39,7 +40,7 @@ def generate_script(
     """Generate one SLURM script for mpi_no_pool + given method."""
 
     mode     = "mpi_no_pool"
-    job_name = f"uk_t{test_id}_{method[:1]}"
+    job_name = f"uk{INPUTS}_t{test_id}_{method[:1]}"
     out_dir  = f"{RESULTS_ROOT}/test{test_id}_{test_name}/{mode}/{method}"
     tmpdir   = f"{out_dir}/tmp"
 
@@ -48,6 +49,7 @@ def generate_script(
         f"--test {test_id} "
         f"--mode {mode} "
         f"--method {method} "
+        f"--inputs {INPUTS} "
         f"--results-root '{RESULTS_ROOT}'"
     )
 
@@ -63,7 +65,7 @@ def generate_script(
 
     content = f"""#!/bin/bash
 # =============================================================================
-# Unalakleet Test {test_id}: {test_name}  |  mode={mode}  |  method={method}
+# Unalakleet Test {test_id}: {test_name}  |  inputs={INPUTS}  |  mode={mode}  |  method={method}
 # {description}
 # =============================================================================
 #SBATCH --job-name={job_name}
@@ -74,8 +76,8 @@ def generate_script(
 #SBATCH --cpus-per-task={MPI_NOPOOL_CPUS}
 #SBATCH --exclusive
 #SBATCH --time={SLURM_WALLTIME}
-#SBATCH --output=logs/uk_t{test_id}_{method}_%j.out
-#SBATCH --error=logs/uk_t{test_id}_{method}_%j.err
+#SBATCH --output=logs/uk_{INPUTS}_t{test_id}_{method}_%j.out
+#SBATCH --error=logs/uk_{INPUTS}_t{test_id}_{method}_%j.err
 #SBATCH --mail-type=END,FAIL
 #SBATCH --mail-user={SLURM_EMAIL}
 
@@ -120,7 +122,7 @@ echo "  DONE: Test {test_id} / {mode} / {method}  $(date)"
 echo "============================================================="
 """
 
-    script_name = f"slurm_uk_t{test_id}_{test_name}_{method}.sh"
+    script_name = f"slurm_uk_{INPUTS}_t{test_id}_{test_name}_{method}.sh"
     script_path = _THIS_DIR / script_name
     script_path.write_text(content)
     script_path.chmod(script_path.stat().st_mode | stat.S_IEXEC)
