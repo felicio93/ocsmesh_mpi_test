@@ -34,6 +34,7 @@ for _i, _arg in enumerate(_sys.argv):
 
 import argparse
 import json
+from multiprocessing import Pool
 import logging
 import time
 import traceback
@@ -45,7 +46,8 @@ import numpy as np
 import geopandas as gpd
 
 import ocsmesh
-from ocsmesh import Geom, Hfun, Mesh, MeshDriver
+from ocsmesh import Geom, Hfun, Mesh, MeshDriver, Raster
+from ocsmesh.hfun.raster import HfunRaster
 from ocsmesh.mpi import _is_mpi_env_detected, _is_mpi_active
 
 from unalakleet_config import (
@@ -59,7 +61,7 @@ from unalakleet_config import (
     OUTER_CONTOUR_TARGET_SIZE,
     INNER_DEPTH_BANDS,
     INNER_CONTOUR_LEVEL, INNER_CONTOUR_EXPANSION_RATE,
-    INNER_CONTOUR_TARGET_SIZE, INNER_CONTOUR_GEBCO_FLOOR,
+    INNER_CONTOUR_TARGET_SIZE,
     INNER_FLOW_LIMITER,
     CHANNEL_PATCH,
     MESH_ENGINE, MESH_BND_REPR,
@@ -182,8 +184,47 @@ def build_hfun(
 
     domain_shape, domain_crs = load_shape(DOMAIN_SHP)
 
+    # The inner contour (t4) and the channel patch (t6) must refine the
+    # USGS DEM only: HfunCollector.add_contour/add_patch have no
+    # source_index and would spread them over the GEBCO domain (a 20 m
+    # patch at rate 0.001 reaches 1500 m only ~74 km away). They are
+    # applied to the USGS size function alone, which is passed to Hfun
+    # in place of the USGS path. Rank 0 builds it; the other MPI ranks
+    # pass the path as usual (workers never build DEM size functions).
+    hfun_inputs = list(DEM_PATHS)
+    usgs_only = test_cfg["inner_contour"] or test_cfg["channels"]
+    if usgs_only and _IS_MANAGER:
+        usgs_raster = Raster(DEM_PATHS[-1])
+        # as Hfun would: clipped to the domain
+        usgs_raster.clip(domain_shape)
+        usgs_hfun = HfunRaster(usgs_raster, hmin=HMIN, hmax=HMAX)
+        if test_cfg["inner_contour"]:
+            _logger.info(
+                f"  t4: Inner contour  level={INNER_CONTOUR_LEVEL}m  "
+                f"target={INNER_CONTOUR_TARGET_SIZE}m  "
+                f"rate={INNER_CONTOUR_EXPANSION_RATE}  (USGS DEM only)"
+            )
+            usgs_hfun.add_contour(
+                INNER_CONTOUR_LEVEL,
+                INNER_CONTOUR_EXPANSION_RATE,
+                INNER_CONTOUR_TARGET_SIZE,
+            )
+        if test_cfg["channels"]:
+            cp = CHANNEL_PATCH
+            _logger.info(f"  t6: {cp['description']}  (USGS DEM only)")
+            channel_shape, _ = load_shape(CHANNEL_MASK_SHP)
+            # older OCSMesh versions need a pool here
+            with Pool(1) as pool:
+                usgs_hfun.add_patch(
+                    channel_shape,
+                    cp["expansion_rate"],
+                    cp["target_size"],
+                    pool=pool,
+                )
+        hfun_inputs[-1] = usgs_hfun
+
     hfun = Hfun(
-        DEM_PATHS,
+        hfun_inputs,
         hmin=HMIN,
         hmax=HMAX,
         nprocs=nprocs,
@@ -235,36 +276,8 @@ def build_hfun(
             if upper is not None: kwargs["upper_bound"] = upper
             hfun.add_constant_value(**kwargs)
 
-    # ── t4: Inner contour (USGS DEM only → restricted to highres area) ────
-    # A GEBCO size floor keeps this contour on the USGS DEM footprint.
-    # Outside the highres area the outer contour (t2) already applies.
-    if test_cfg["inner_contour"]:
-        _logger.info(
-            f"  t4: Inner contour  level={INNER_CONTOUR_LEVEL}m  "
-            f"target={INNER_CONTOUR_TARGET_SIZE}m  "
-            f"rate={INNER_CONTOUR_EXPANSION_RATE}  "
-            f"(USGS DEM only, via a GEBCO size floor)"
-        )
-        # add_contour has no source_index: the contour refines every
-        # DEM, and a size floor on GEBCO keeps it to the USGS DEM.
-        hfun.add_contour(
-            level=INNER_CONTOUR_LEVEL,
-            expansion_rate=INNER_CONTOUR_EXPANSION_RATE,
-            target_size=INNER_CONTOUR_TARGET_SIZE,
-        )
-        gebco_idx = [i for i in get_all_indices() if i not in usgs_idx]
-        _logger.info(
-            f"      GEBCO floor {INNER_CONTOUR_GEBCO_FLOOR}m "
-            f"(source_index={gebco_idx}) keeps it on the USGS DEM"
-        )
-        hfun.add_region_constraint(
-            value=INNER_CONTOUR_GEBCO_FLOOR,
-            shape=domain_shape,
-            crs=domain_crs,
-            value_type="min",
-            rate=None,
-            source_index=gebco_idx,
-        )
+    # ── t4: Inner contour: applied to the USGS size function before
+    # Hfun was built (above).
 
     # ── t5: Inner flow limiter (USGS DEM only → restricted to highres area) ─
     if test_cfg["flow_limiter"]:
@@ -281,16 +294,8 @@ def build_hfun(
             source_index=usgs_idx,
         )
 
-    # ── t6: Channel mask patch (polygon shapefile) ────────────────────────
-    if test_cfg["channels"]:
-        cp = CHANNEL_PATCH
-        _logger.info(f"  t6: {cp['description']}")
-        channel_shape, _ = load_shape(CHANNEL_MASK_SHP)
-        hfun.add_patch(
-            shape=channel_shape,
-            expansion_rate=cp["expansion_rate"],
-            target_size=cp["target_size"],
-        )
+    # ── t6: Channel mask patch: applied to the USGS size function
+    # before Hfun was built (above).
 
     _logger.info("Hfun refinements done.")
     return hfun
