@@ -231,6 +231,14 @@ INNER_CONTOUR_LEVEL          =    0.0
 INNER_CONTOUR_EXPANSION_RATE =  0.0001   # very smooth — stays confined to highres area
 INNER_CONTOUR_TARGET_SIZE    =   40.0    # m (was 20m)
 
+# OCSMesh's add_contour has no source_index, so the inner contour refines
+# every DEM. To keep it on the USGS DEM (the intent), the GEBCO DEM
+# (index 0) gets a floor: sizes on it are not smaller than this. None of
+# GEBCO's own refinements go below 500 m (depth bands 1500/1000/500,
+# outer contour 500), so the floor only removes the inner contour there.
+# Constraints are applied after all refinements.
+INNER_CONTOUR_GEBCO_FLOOR    =  500.0    # m
+
 # ---------------------------------------------------------------------------
 # Inner tidal flow limiter (add_subtidal_flow_limiter, USGS DEM only)
 # Updated: doubled hmin (was 100m→200m)

@@ -59,7 +59,7 @@ from unalakleet_config import (
     OUTER_CONTOUR_TARGET_SIZE,
     INNER_DEPTH_BANDS,
     INNER_CONTOUR_LEVEL, INNER_CONTOUR_EXPANSION_RATE,
-    INNER_CONTOUR_TARGET_SIZE,
+    INNER_CONTOUR_TARGET_SIZE, INNER_CONTOUR_GEBCO_FLOOR,
     INNER_FLOW_LIMITER,
     CHANNEL_PATCH,
     MESH_ENGINE, MESH_BND_REPR,
@@ -236,20 +236,34 @@ def build_hfun(
             hfun.add_constant_value(**kwargs)
 
     # ── t4: Inner contour (USGS DEM only → restricted to highres area) ────
-    # Using source_index restricts this contour to the USGS DEM footprint.
+    # A GEBCO size floor keeps this contour on the USGS DEM footprint.
     # Outside the highres area the outer contour (t2) already applies.
     if test_cfg["inner_contour"]:
         _logger.info(
             f"  t4: Inner contour  level={INNER_CONTOUR_LEVEL}m  "
             f"target={INNER_CONTOUR_TARGET_SIZE}m  "
             f"rate={INNER_CONTOUR_EXPANSION_RATE}  "
-            f"(source_index=[1] = USGS DEM → highres area only)"
+            f"(USGS DEM only, via a GEBCO size floor)"
         )
+        # add_contour has no source_index: the contour refines every
+        # DEM, and a size floor on GEBCO keeps it to the USGS DEM.
         hfun.add_contour(
             level=INNER_CONTOUR_LEVEL,
             expansion_rate=INNER_CONTOUR_EXPANSION_RATE,
             target_size=INNER_CONTOUR_TARGET_SIZE,
-            source_index=usgs_idx,
+        )
+        gebco_idx = [i for i in get_all_indices() if i not in usgs_idx]
+        _logger.info(
+            f"      GEBCO floor {INNER_CONTOUR_GEBCO_FLOOR}m "
+            f"(source_index={gebco_idx}) keeps it on the USGS DEM"
+        )
+        hfun.add_region_constraint(
+            value=INNER_CONTOUR_GEBCO_FLOOR,
+            shape=domain_shape,
+            crs=domain_crs,
+            value_type="min",
+            rate=None,
+            source_index=gebco_idx,
         )
 
     # ── t5: Inner flow limiter (USGS DEM only → restricted to highres area) ─
