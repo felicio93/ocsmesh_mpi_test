@@ -13,3 +13,4 @@ Unalakleet_test/shapes/
 Unalakleet_test/dems/
 __pycache__/
 *.pyc
+*.swp
