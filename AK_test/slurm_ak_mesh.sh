@@ -6,6 +6,9 @@
 #   sbatch --export=ALL,METHOD=fast slurm_ak_mesh.sh
 #   sbatch --export=ALL,AK_OCSMESH=/path/to/OCSMesh,WORKAROUNDS=0 slurm_ak_mesh.sh
 #
+# With WORKAROUNDS=0, METRIC_CRS (default EPSG:3338, as the reference) is
+# passed as Hfun(metric_crs=...); METRIC_CRS=auto lets OCSMesh choose.
+#
 # AK_OCSMESH is the OCSMesh checkout put first on PYTHONPATH:
 #   ak/lon360-patched  -> reference run (WORKAROUNDS=1, the default)
 #   antimeridian branch -> comparison run (WORKAROUNDS=0)
@@ -37,7 +40,9 @@ BND_FACTOR="${BND_FACTOR:-1.5}"
 WORKAROUNDS="${WORKAROUNDS:-1}"    # 1 = force EPSG:3338 (patched baseline)
 NPROCS="${NPROCS:-${SLURM_CPUS_PER_TASK:-1}}"
 DATA_DIR="${DATA_DIR:-${ROOT}/AK_LargeDomain_Mesh/2026_10_15}"
-TAG="${CASE}_${METHOD}_bnd${BND_FACTOR}_w${WORKAROUNDS}_${SLURM_JOB_ID:-manual}"
+MCRS_TAG=""
+[ "${WORKAROUNDS}" = "0" ] && MCRS_TAG="_$(echo "${METRIC_CRS:-EPSG:3338}" | tr -c 'A-Za-z0-9\n' '-' | tr -d ':')"
+TAG="${CASE}_${METHOD}_bnd${BND_FACTOR}_w${WORKAROUNDS}${MCRS_TAG}_${SLURM_JOB_ID:-manual}"
 OUT_DIR="${OUT_DIR:-${ROOT}/AK_LargeDomain_Mesh/results/${TAG}}"
 SCRIPT_DIR="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "$0")" && pwd)}"
 
@@ -58,7 +63,7 @@ if [ "${WORKAROUNDS}" = "1" ]; then
     export OCSMESH_METRIC_CRS=EPSG:3338
 else
     unset OCSMESH_METRIC_CRS
-    EXTRA+=(--no-workarounds)
+    EXTRA+=(--no-workarounds --metric-crs "${METRIC_CRS:-EPSG:3338}")
 fi
 
 # Temporary files on the parallel filesystem (node-local /tmp is too small)

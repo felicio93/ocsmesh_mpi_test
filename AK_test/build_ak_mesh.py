@@ -333,6 +333,10 @@ def main() -> None:
     ap.add_argument("--no-workarounds", action="store_true",
                     help="Do not force the metric CRS (for an OCSMesh with "
                          "antimeridian support)")
+    ap.add_argument("--metric-crs", default=None,
+                    help="metric_crs passed to Hfun (and so MeshDriver), e.g. "
+                         "EPSG:3338 or auto; needs OCSMesh with metric_crs "
+                         "(>= #267). Default: not passed")
     args = ap.parse_args()
 
     refine = CASES[args.case]
@@ -403,6 +407,7 @@ def main() -> None:
         base_shape=domain,
         base_shape_crs=domain_crs,
         method=args.method,
+        **({"metric_crs": args.metric_crs} if args.metric_crs else {}),
     )
     if args.nprocs > 1:
         hfun.execution_mode = "parallel"
@@ -445,6 +450,7 @@ def main() -> None:
                    "ocsmesh": {"path": str(ocsmesh_dir),
                                "commit": ocsmesh_commit},
                    "workarounds": not args.no_workarounds,
+                   "metric_crs": str(getattr(hfun, "metric_crs", None)),
                    "timings": timings, "mesh": summary}, fh, indent=2)
     _logger.info("Done in %.1f min. Output: %s", timings["total_s"] / 60, out)
 

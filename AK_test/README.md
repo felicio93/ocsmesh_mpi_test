@@ -51,6 +51,9 @@ sbatch slurm_ak_mesh.sh                                   # reference
 sbatch --export=ALL,METHOD=fast slurm_ak_mesh.sh          # fast method
 sbatch --export=ALL,AK_OCSMESH=<checkout>,WORKAROUNDS=0 slurm_ak_mesh.sh
 ```
-Outputs: `.../AK_LargeDomain_Mesh/results/<case>_<method>_bnd<f>_w<0|1>_<jobid>/`.
+With `WORKAROUNDS=0` the script passes `Hfun(metric_crs=$METRIC_CRS)`
+(default `EPSG:3338`, the same CRS as the reference, so the meshes are
+comparable); `METRIC_CRS=auto` lets OCSMesh choose the projection.
+Outputs: `.../AK_LargeDomain_Mesh/results/<case>_<method>_bnd<f>_w<0|1>[_<metric crs>]_<jobid>/`.
 The log and `*_summary.json` record the OCSMesh path and commit actually
 imported; check them before comparing runs.
